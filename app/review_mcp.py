@@ -68,6 +68,30 @@ def get_automation_policy()->dict:
     try:return policy(c)
     finally:c.close()
 
+
+from approval_workflow import propose as preview_identity, approve as approve_identity, ignore as ignore_identity
+
+@mcp.tool()
+def preview_product_mapping(observation_id:int,kitchenowl_item_name:str)->dict:
+    """Read-only preview. Claude must first search KitchenOwl and confirm exact food name."""
+    c=db()
+    try:return preview_identity(c,observation_id,kitchenowl_item_name)
+    finally:c.close()
+
+@mcp.tool()
+def approve_product_mapping(observation_id:int,kitchenowl_item_name:str,confirmed:bool=False)->dict:
+    """Persist a user-confirmed KitchenOwl mapping. Blocked in TEST_MODE."""
+    c=db()
+    try:return approve_identity(c,observation_id,kitchenowl_item_name,confirmed)
+    finally:c.close()
+
+@mcp.tool()
+def ignore_product_observation(observation_id:int,confirmed:bool=False)->dict:
+    """Ignore a user-confirmed unmatched observation. Blocked in TEST_MODE."""
+    c=db()
+    try:return ignore_identity(c,observation_id,confirmed)
+    finally:c.close()
+
 if __name__=='__main__':
     import os
     logging.basicConfig(level=os.getenv('LOG_LEVEL','INFO'),format='%(asctime)s %(levelname)s %(name)s %(message)s')

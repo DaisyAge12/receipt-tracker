@@ -43,7 +43,7 @@ def stage(c,rid,store,parsed,aliases=None):
         mapped=c.execute("SELECT canonical_name FROM product_mappings WHERE raw_key=? AND status='approved'",(k,)).fetchone()
         canonical=mapped['canonical_name'] if mapped else None
         # A recognized item is still pending observation review; a mapping is identity only.
-        state='approved' if canonical and os.getenv('TEST_MODE','true').lower()!='true' else 'pending_match'
+        state='approved' if canonical else 'pending_match'  # canonical comes only from an approved mapping
         c.execute('''INSERT OR IGNORE INTO purchase_observations
         (receipt_id,raw_description,clean_description,product_key,canonical_name,store,quantity,status)
         VALUES(?,?,?,?,?,?,?,?)''',(rid,raw,clean,k,canonical,store,item.get('quantity',1),state))
