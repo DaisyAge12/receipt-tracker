@@ -1,8 +1,9 @@
 services:
   receipt-tracker:
-    image: ghcr.io/YOUR_GITHUB_USERNAME/receipt-tracker:latest
+    image: ghcr.io/daisyage12/receipt-tracker:latest
     container_name: receipt-tracker
     restart: unless-stopped
+    user: "0:0" # Temporary compatibility with existing Windows bind-mounted SQLite database
     ports:
       - "127.0.0.1:9999:8080"
       - "127.0.0.1:8090:8090"
@@ -12,7 +13,7 @@ services:
       - ./receipt-tracker/data:/data
       - ${GROCERIES_PATH}:/groceries:ro
     mem_limit: 768m
-    cpus: 0.5
+    cpus: 1.0
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3)"]
       interval: 30s

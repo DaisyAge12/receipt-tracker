@@ -5,6 +5,4 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app/*.py ./
-RUN mkdir -p /data && useradd -u 10001 -m receipt && chown receipt:receipt /data
-USER receipt
 CMD ["python", "supervisor.py"]
