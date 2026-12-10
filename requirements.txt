@@ -1,7 +1,7 @@
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
 python-multipart>=0.0.12,<1
-fastmcp>=2,<3
-pillow>=11,<13
-pytesseract>=0.3.13,<1
-pymupdf>=1.25,<2
+fastmcp>=2,<4
+pymupdf>=1.24,<2
+pillow>=10,<13
+pytesseract>=0.3.10,<1

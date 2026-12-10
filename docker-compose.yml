@@ -1,0 +1,24 @@
+services:
+  receipt-tracker:
+    build: .
+    image: receipt-tracker:0.7.0
+    container_name: receipt-tracker
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9999:8080"
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ./receipt-data:/data
+      - ./Groceries/catalog.md:/data/catalog.md:ro
+    environment:
+      TEST_MODE: "true"
+      PYTHONUNBUFFERED: "1"
+      LOG_LEVEL: INFO
+      WORKER_POLL_SECONDS: "5"
+      WORKER_HEARTBEAT_SECONDS: "60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

@@ -1,20 +1,36 @@
+"""Read-only FastMCP endpoint. Do not expose publicly without authentication."""
+import logging
 from fastmcp import FastMCP
-from common import db
-mcp=FastMCP('Receipt Review (TEST MODE)')
-@mcp.tool
-def list_receipts(limit:int=25)->list[dict]:
- """Read receipt history and statuses, including purchase date and duplicate relationships."""
- c=db();r=[dict(x) for x in c.execute('SELECT id,store,total,status,error,created_at,purchase_datetime,transaction_id,duplicate_of,ocr_score,review_reason FROM receipts ORDER BY id DESC LIMIT ?',(max(1,min(limit,100)),))];c.close();return r
-@mcp.tool
-def get_receipt(receipt_id:int)->dict:
- """Read redacted OCR text and parsed purchase lines. No writes are permitted."""
- c=db();r=c.execute('SELECT id,text,store,total,status,error,created_at,purchase_datetime,transaction_id,duplicate_of,ocr_score,review_reason FROM receipts WHERE id=?',(receipt_id,)).fetchone();items=[dict(x) for x in c.execute('SELECT description,price,match,quantity,unit_price,source_line,confidence,kind,price_source FROM items WHERE receipt_id=?',(receipt_id,))];c.close();return {'receipt':dict(r) if r else None,'items':items}
-@mcp.tool
-def list_suggestions()->list[dict]:
- """Read-only list of informational suggestions. Testing mode prevents decisions or catalog writes."""
- c=db();r=[dict(x) for x in c.execute("SELECT * FROM suggestions WHERE status='pending' ORDER BY id")];c.close();return r
-@mcp.tool
-def decide_suggestion(suggestion_id:int,decision:str,approved_item:str='')->dict:
- """Disabled during testing; cannot approve, reject, or write anything."""
- return {'error':'TEST_MODE: suggestion decisions disabled; no data changed'}
-if __name__=='__main__':mcp.run(transport='http',host='0.0.0.0',port=8090)
+from common import db,catalog
+from history import history_from_db
+from optimizer import optimize_shopping_list as calculate
+log=logging.getLogger('receipt.mcp')
+mcp=FastMCP('Receipt Tracker')
+@mcp.tool()
+def receipt_status(receipt_id:int)->dict:
+    """Read a receipt's processing state."""
+    c=db()
+    try:
+        r=c.execute('SELECT id,status,store,error,review_reason FROM receipts WHERE id=?',(receipt_id,)).fetchone()
+        return dict(r) if r else {'error':'not_found'}
+    finally:c.close()
+@mcp.tool()
+def pending_suggestions(limit:int=50)->list[dict]:
+    """Read proposed catalog additions, without approving them."""
+    c=db()
+    try:return [dict(r) for r in c.execute("SELECT id,receipt_id,description,store,match FROM suggestions WHERE status='pending' ORDER BY id LIMIT ?",(max(1,min(200,limit)),))]
+    finally:c.close()
+@mcp.tool()
+def optimize_shopping_list(ingredients:list[str],existing_lists:dict[str,list[str]]|None=None,preferences:dict[str,str]|None=None)->dict:
+    """Suggest catalog-confirmed store assignments; never changes KitchenOwl."""
+    cat=catalog();available={v['name']:v['stores'] for v in cat.values()}
+    c=db()
+    try:history=history_from_db(c)
+    finally:c.close()
+    result=calculate(ingredients,history,available,existing_lists,preferences)
+    log.info('mcp=optimize status=complete items=%s',len(ingredients))
+    return result
+if __name__=='__main__':
+    import os
+    logging.basicConfig(level=os.getenv('LOG_LEVEL','INFO'),format='%(asctime)s %(levelname)s %(name)s %(message)s')
+    mcp.run(transport='http',host='0.0.0.0',port=int(os.getenv('MCP_PORT','8090')),path='/mcp')
