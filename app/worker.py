@@ -5,6 +5,7 @@ from parser import parse, decide_status, pick_best, gap_of
 from ocr import extract_file, quality
 from habit_history import stage_receipt
 from product_identity import clean_description
+from habits_v08 import schema as habit_schema, fingerprint, duplicate_for, stage as stage_habits
 
 logging.basicConfig(level=getattr(logging, os.getenv('LOG_LEVEL', 'INFO').upper(), logging.INFO), format='%(asctime)s %(levelname)s %(name)s %(message)s', force=True)
 log = logging.getLogger('receipt.worker')
@@ -53,6 +54,11 @@ def process(c, r, cat):
         if parsed['warnings']:
             reason += '; ' + ' | '.join(parsed['warnings'])[:300]
 
+    habit_schema(c)
+    fp = fingerprint(text, parsed)
+    # Duplicate handling: prefer transaction identifiers, then identical OCR fingerprint.
+    # Fingerprint matching is deliberately exact to avoid merging separate purchases.
+    # Duplicate scans do not create learning observations.
     # Duplicate handling: the better scan of the same transaction wins; ties keep the first.
     duplicate = None; superseded = None
     if parsed['transaction_id'] and parsed['purchase_datetime'] and store != 'Unknown':
@@ -65,8 +71,13 @@ def process(c, r, cat):
             else:
                 duplicate = prior['id']; status = 'duplicate'; reason = f'duplicate of receipt #{duplicate}'
 
+    if duplicate is None and superseded is None:
+        duplicate = duplicate_for(c, fp, rid)
+        if duplicate is not None:
+            status='duplicate'; reason=f'duplicate fingerprint of receipt #{duplicate}'
     aliases = {norm(x['description']): x['item'] for x in c.execute('SELECT * FROM aliases')}
-    stage_receipt(c, rid, store, parsed, cat, aliases)
+    if not duplicate:
+        stage_habits(c, rid, store, parsed, aliases)
     known_names = {k: v['name'] for k, v in cat.items()}
     habit_summary(rid, store, reliable_candidates(parsed, known_names, aliases))
     ins = ('INSERT INTO items(receipt_id,description,price,match,quantity,unit_price,source_line,confidence,kind,price_source) '
@@ -97,6 +108,8 @@ def process(c, r, cat):
                 c.execute(ins, (rid, 'BCRS deposit', amt, None, 1, amt, None, 0.9, 'deposit', 'observed'))
             for amt in parsed['bags']:
                 c.execute(ins, (rid, 'Shopping bag', amt, None, 1, amt, None, 0.9, 'bag', 'observed'))
+        if fp:
+            c.execute('INSERT OR REPLACE INTO receipt_fingerprints(receipt_id,fingerprint) VALUES(?,?)',(rid,fp))
         c.execute('UPDATE receipts SET text=?,store=?,total=?,status=?,error=?,purchase_datetime=?,transaction_id=?,'
                   'duplicate_of=?,ocr_score=?,review_reason=? WHERE id=?',
                   (redact(text), store, parsed['total'], status, reason, parsed['purchase_datetime'],

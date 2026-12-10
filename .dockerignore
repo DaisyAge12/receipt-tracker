@@ -1,5 +1,6 @@
 .git
 receipt-data
+data
 Groceries
 .env
 __pycache__

@@ -1,5 +1,6 @@
 .env
 receipt-data/
+data/
 Groceries/
 *.db
 *.db-*
