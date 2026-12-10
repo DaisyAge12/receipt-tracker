@@ -1,0 +1,27 @@
+services:
+  api:
+    build: .
+    command: uvicorn app:api --host 0.0.0.0 --port 8080
+    ports: ["127.0.0.1:9999:8080"]
+    env_file: .env
+    volumes: ["./data:/data", "${GROCERIES_PATH}:/groceries:ro"]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+  worker:
+    build: .
+    command: python -m worker
+    env_file: .env
+    volumes: ["./data:/data", "${GROCERIES_PATH}:/groceries:ro"]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+  mcp:
+    build: .
+    command: python -m review_mcp
+    ports: ["127.0.0.1:8090:8090"]
+    env_file: .env
+    volumes: ["./data:/data", "${GROCERIES_PATH}:/groceries:ro"]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
