@@ -15,3 +15,7 @@ def history_from_db(conn):
         seen.add(identity);counts[k][store]+=1
     log.info('history=loaded products=%s observations=%s',len(counts),len(seen))
     return {k:dict(v) for k,v in counts.items()}
+
+# v0.7.1: only explicitly approved observations count toward preferences.
+from habit_history import history_from_approved
+history_from_db = history_from_approved

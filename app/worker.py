@@ -3,6 +3,8 @@ from habit_learning import reliable_candidates, habit_summary
 from common import db, catalog, norm, redact
 from parser import parse, decide_status, pick_best, gap_of
 from ocr import extract_file, quality
+from habit_history import stage_receipt
+from product_identity import clean_description
 
 logging.basicConfig(level=getattr(logging, os.getenv('LOG_LEVEL', 'INFO').upper(), logging.INFO), format='%(asctime)s %(levelname)s %(name)s %(message)s', force=True)
 log = logging.getLogger('receipt.worker')
@@ -64,6 +66,7 @@ def process(c, r, cat):
                 duplicate = prior['id']; status = 'duplicate'; reason = f'duplicate of receipt #{duplicate}'
 
     aliases = {norm(x['description']): x['item'] for x in c.execute('SELECT * FROM aliases')}
+    stage_receipt(c, rid, store, parsed, cat, aliases)
     known_names = {k: v['name'] for k, v in cat.items()}
     habit_summary(rid, store, reliable_candidates(parsed, known_names, aliases))
     ins = ('INSERT INTO items(receipt_id,description,price,match,quantity,unit_price,source_line,confidence,kind,price_source) '
@@ -87,7 +90,7 @@ def process(c, r, cat):
                 # One suggestion per store+product across ALL receipts and ALL statuses (pending/approved/rejected).
                 if not in_store and key not in known:
                     c.execute('INSERT INTO suggestions(receipt_id,description,store,match,status) VALUES(?,?,?,?,?)',
-                              (rid, item['description'], store, match, 'pending'))
+                              (rid, clean_description(item['description']), store, match, 'pending'))
                     known.add(key)
             # Deposits and bags are recorded as their own kinds; never matched or suggested.
             for amt in parsed['deposits']:

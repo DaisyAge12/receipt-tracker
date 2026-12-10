@@ -1,33 +1,29 @@
-# Receipt Tracker v0.7.0 (standalone reconstructed repository)
+# Receipt Tracker v0.7.1 targeted source patch
 
-This is a **complete source tree** with a single-container API, worker, OCR, read-only MCP tools, optimizer, tests, Dockerfile and GitHub Actions workflow. It was reconstructed from the three provided v0.4.1 Python files plus new code. It is **not guaranteed compatible with the original unpublished repository or database**. Back up your existing data and deploy to a separate test directory first.
+This is **not** a complete Docker build context. Apply to the existing v0.7.0 GitHub repository with flat `app/` Python modules. It does not replace the Dockerfile, supervisor, API, OCR or MCP server.
 
-## Setup
-1. Extract the archive into a NEW directory (do not overwrite your current Home Stack).
-2. Create `Groceries/catalog.md` containing your real existing catalog. Do not commit it to Git.
-3. `docker compose up -d --build` (requires Docker; image builds locally).
-4. `docker compose logs -f --tail=100 receipt-tracker`.
-5. `http://localhost:9999/health`, `http://localhost:9999/status`.
-6. Upload a scanned PDF as multipart field **`file`** to `POST /receipts`. Returns `id` and `pending`. Check `GET /receipts/{id}`.
-7. MCP endpoint: `http://localhost:8090/mcp` on loopback only. Connect through your existing authenticated bridge if remote access is needed.
+## Purpose
+- Clean `PLUMCAKE 1.79 x. 3` to `PLUMCAKE` for review/matching, while preserving the original OCR text and parsed quantity.
+- Stage catalog-matched products from receipts even when financial totals are missing.
+- Require **explicit approval** before observations contribute to purchase-history counts.
+- One distinct product per receipt counts once, even if quantity is 3.
+- Ignore duplicate receipts in approved history.
+- Keep TEST_MODE and KitchenOwl/catalog mutation safeguards intact.
 
-## Safety
-- `TEST_MODE=true` is required by the worker. The MCP server is read-only; no KitchenOwl catalog or list mutation occurs.
-- The mounted `catalog.md` is read-only; missing catalog prevents processing and optimization rather than inventing assignments.
-- `receipt-data` persists SQLite and uploaded receipts and is gitignored.
-- Do not publish ports externally without authentication and access control. A reverse proxy is not authentication.
-- The original database schema was not supplied. Automatic column additions are conservative but a copy of the real database must be tested before migration.
-- The iPhone shortcut may need its upload field adjusted to `file`; this new API is not guaranteed to match the prior endpoint's request body.
+## Apply
+1. Back up your existing repo and SQLite database.
+2. Extract this ZIP to a temporary folder.
+3. From the repository root: `python path/to/patch/apply_patch.py .` (replace path).
+4. Run tests with `PYTHONPATH=app python -m unittest discover -s path/to/patch/tests -v` on Linux, or in PowerShell: `$env:PYTHONPATH='app'; python -m unittest discover -s path/to/patch/tests -v`.
+5. Commit and push through GitHub Desktop, build your existing image, and recreate your container after backing up data.
 
-## Logging
-Logs include supervisor service starts/exits, receipt uploads, worker polling/heartbeat, OCR page progress, parsing, duplicate detection, habit candidates, DB commits, and optimizer calls. Set `LOG_LEVEL=DEBUG` for more verbosity. `WORKER_HEARTBEAT_SECONDS=60` controls idle status messages.
+## Approval and review
+There is deliberately **no automatic approval**. Pending observations are stored in `habit_observations` and are visible with a read-only SQLite query. After explicit user approval, an operator can call `habit_history.approve_observation` for a specific receipt and exact product name. In TEST_MODE, do not call it, as it writes approval state. The existing MCP tool has not been extended to approve observations.
 
-## Tests
-`PYTHONPATH=app python -m pytest -q tests` (pytest for local development; not required in the runtime image).
-
-## Limitations
-- OCR is CPU-based Tesseract and PDF rendering via PyMuPDF; no heavy AI models.
-- Existing financial parser behavior is retained. Partial readable receipts with no total are not yet guaranteed to contribute to history, and no receipt-to-KitchenOwl purchase marking occurs. This remains proposal-only by design.
-- Store history requires catalog matches and distinct receipt observations. Duplicate detection without a readable transaction ID remains limited.
-- This reconstructed MCP server exposes `receipt_status`, `pending_suggestions`, and `optimize_shopping_list`. It may not include all review tools from your original server.
-- GitHub Actions publishes images on version tags; no registry login or secrets are stored in the repo.
+## Important limitations
+- The supplied original v0.7.0 ZIP was not available to reopen in this workspace. The patcher checks known worker anchors and stops before changing files if they differ.
+- `stage_receipt` runs before the worker's duplicate decision is committed. Approved history still excludes receipts flagged as duplicates.
+- The worker's financial status remains `needs_rescan` when totals are absent. This does not prevent staging habit observations.
+- Unknown products remain suggestions, not training observations. A product must already be in the approved catalog/alias map to be staged.
+- `history_from_db` now returns only explicitly approved observations; existing inferred history is not migrated.
+- A Docker build and integration test against your live DB were not possible here.
